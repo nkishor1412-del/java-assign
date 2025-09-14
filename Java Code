@@ -1,0 +1,251 @@
+import java.util.*;
+
+// ---------------- User Class ----------------
+class User {
+    private String userId;
+    private String name;
+    private String email;
+    private String referralCode;
+    private int points;
+
+    public User(String userId, String name, String email) {
+        this.userId = userId;
+        this.name = name;
+        this.email = email;
+        this.referralCode = generateCode();
+        this.points = 0;
+    }
+
+    // Getters
+    public String getUserId() { return userId; }
+    public String getName() { return name; }
+    public String getEmail() { return email; }
+    public String getReferralCode() { return referralCode; }
+    public int getPoints() { return points; }
+
+    // Encapsulation: only allow controlled updates
+    protected void addPoints(int pts) { this.points += pts; }
+    protected void deductPoints(int pts) { this.points -= pts; }
+
+    // Generate referral code
+    private String generateCode() {
+        return name.substring(0, 3).toUpperCase() + new Random().nextInt(1000);
+    }
+
+    public void printSummary() {
+        System.out.println("User: " + name + " | Code: " + referralCode + " | Points: " + points);
+    }
+}
+
+// ---------------- Referral Class ----------------
+class Referral {
+    private String refId;
+    private User inviter;
+    private String inviteeEmail;
+    private String status; // Pending / Completed
+    private int bonus;
+
+    public Referral(String refId, User inviter, String inviteeEmail) {
+        this.refId = refId;
+        this.inviter = inviter;
+        this.inviteeEmail = inviteeEmail;
+        this.status = "Pending";
+        this.bonus = 0;
+    }
+
+    // Getters
+    public String getRefId() { return refId; }
+    public User getInviter() { return inviter; }
+    public String getInviteeEmail() { return inviteeEmail; }
+    public String getStatus() { return status; }
+    public int getBonus() { return bonus; }
+
+    public void trackSignup(boolean success) {
+        if (success && status.equals("Pending")) {
+            this.status = "Completed";
+            this.bonus = 100; // fixed bonus
+            inviter.addPoints(bonus);
+            System.out.println("Referral completed! " + inviter.getName() + " earned " + bonus + " pts.");
+        }
+    }
+}
+
+// ---------------- Reward Base Class ----------------
+class Reward {
+    protected String rewardId;
+    protected String name;
+    protected int pointsRequired;
+    protected int inventory;
+
+    public Reward(String rewardId, String name, int pointsRequired, int inventory) {
+        this.rewardId = rewardId;
+        this.name = name;
+        this.pointsRequired = pointsRequired;
+        this.inventory = inventory;
+    }
+
+    public String getRewardId() { return rewardId; }
+    public String getName() { return name; }
+    public int getPointsRequired() { return pointsRequired; }
+    public int getInventory() { return inventory; }
+
+    // Encapsulation: protect inventory
+    protected void consumeInventory() {
+        if (inventory > 0) inventory--;
+    }
+
+    // Overridable method
+    public void deliver(User user) {
+        System.out.println("Reward delivered to " + user.getName() + ": " + name);
+    }
+
+    // Overloading: redeem by id
+    public boolean redeem(User user) {
+        if (user.getPoints() >= pointsRequired && inventory > 0) {
+            user.deductPoints(pointsRequired);
+            consumeInventory();
+            deliver(user);
+            return true;
+        }
+        System.out.println("Redemption failed for " + user.getName());
+        return false;
+    }
+
+    // Overloading: redeem by promo
+    public boolean redeem(User user, String promo) {
+        int discount = promo.equalsIgnoreCase("SAVE10") ? 10 : 0;
+        int finalCost = pointsRequired - discount;
+        if (user.getPoints() >= finalCost && inventory > 0) {
+            user.deductPoints(finalCost);
+            consumeInventory();
+            deliver(user);
+            return true;
+        }
+        System.out.println("Promo redemption failed for " + user.getName());
+        return false;
+    }
+}
+
+// ---------------- VoucherReward (Inheritance & Override) ----------------
+class VoucherReward extends Reward {
+    public VoucherReward(String rewardId, String name, int pointsRequired, int inventory) {
+        super(rewardId, name, pointsRequired, inventory);
+    }
+
+    @Override
+    public void deliver(User user) {
+        System.out.println("Voucher code sent to " + user.getEmail() + " for reward: " + name);
+    }
+
+    @Override
+    protected void consumeInventory() {
+        super.consumeInventory();
+        System.out.println("Voucher inventory updated for " + name);
+    }
+}
+
+// ---------------- GiftReward (Inheritance & Override) ----------------
+class GiftReward extends Reward {
+    public GiftReward(String rewardId, String name, int pointsRequired, int inventory) {
+        super(rewardId, name, pointsRequired, inventory);
+    }
+
+    @Override
+    public void deliver(User user) {
+        System.out.println("Physical gift shipped to " + user.getName() + " for reward: " + name);
+    }
+
+    @Override
+    protected void consumeInventory() {
+        super.consumeInventory();
+        System.out.println("Gift inventory updated for " + name);
+    }
+}
+
+// ---------------- ReferralService ----------------
+class ReferralService {
+    private List<User> users = new ArrayList<>();
+    private List<Referral> referrals = new ArrayList<>();
+    private List<Reward> rewards = new ArrayList<>();
+
+    public User createUser(String userId, String name, String email) {
+        User user = new User(userId, name, email);
+        users.add(user);
+        return user;
+    }
+
+    public Referral createReferral(String refId, User inviter, String inviteeEmail) {
+        Referral ref = new Referral(refId, inviter, inviteeEmail);
+        referrals.add(ref);
+        return ref;
+    }
+
+    public void addReward(Reward reward) {
+        rewards.add(reward);
+    }
+
+    public void redeemReward(User user, String rewardId) {
+        for (Reward r : rewards) {
+            if (r.getRewardId().equals(rewardId)) {
+                r.redeem(user);
+                return;
+            }
+        }
+        System.out.println("Reward not found.");
+    }
+
+    public void redeemReward(User user, String rewardId, String promo) {
+        for (Reward r : rewards) {
+            if (r.getRewardId().equals(rewardId)) {
+                r.redeem(user, promo);
+                return;
+            }
+        }
+        System.out.println("Reward not found.");
+    }
+
+    public void leaderboard() {
+        users.stream()
+            .sorted((a, b) -> Integer.compare(b.getPoints(), a.getPoints()))
+            .forEach(u -> System.out.println(u.getName() + " - " + u.getPoints() + " pts"));
+    }
+
+    public void monthlySummary() {
+        System.out.println("Total Referrals: " + referrals.size());
+        long completed = referrals.stream().filter(r -> r.getStatus().equals("Completed")).count();
+        System.out.println("Completed Referrals: " + completed);
+    }
+}
+
+// ---------------- Main ----------------
+public class ReferralAppMain {
+    public static void main(String[] args) {
+        ReferralService service = new ReferralService();
+
+        // Users
+        User u1 = service.createUser("U1", "Alice", "alice@mail.com");
+        User u2 = service.createUser("U2", "Bob", "bob@mail.com");
+
+        u1.printSummary();
+        u2.printSummary();
+
+        // Referrals
+        Referral r1 = service.createReferral("R1", u1, "friend@mail.com");
+        r1.trackSignup(true); // signup successful
+
+        // Rewards
+        service.addReward(new VoucherReward("RW1", "Amazon Voucher", 100, 5));
+        service.addReward(new GiftReward("RW2", "Coffee Mug", 200, 3));
+
+        // Redemption
+        service.redeemReward(u1, "RW1"); // normal redeem
+        service.redeemReward(u1, "RW2", "SAVE10"); // promo redeem
+
+        // Leaderboard & Summary
+        System.out.println("\n--- Leaderboard ---");
+        service.leaderboard();
+
+        System.out.println("\n--- Monthly Summary ---");
+        service.monthlySummary();
+    }
+}
